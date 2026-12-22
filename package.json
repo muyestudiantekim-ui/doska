@@ -1,0 +1,18 @@
+{
+  "name": "doska",
+  "version": "0.0.0",
+  "scripts": {
+    "prepare-app": "node prepare.js",
+    "build": "node build.js",
+    "test": "node prepare.js && xvfb-run -a -s \"-screen 0 1440x900x24\" sh -c 'node test/run.js test/a.pdf && node test/marks.js && node test/browser.js && node test/update.js'"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.8.2",
+    "playwright-core": "^1.66.1"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  },
+  "private": true
+}

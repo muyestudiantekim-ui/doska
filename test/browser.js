@@ -1,0 +1,48 @@
+const { _electron } = require('playwright-core'); const path=require('path'),fs=require('fs'),cp=require('child_process');
+const D='/tmp/br'+Date.now(); fs.mkdirSync(D+'/dl',{recursive:true}); const O='http://localhost:8125';
+const png=fs.readFileSync(__dirname+'/../app/icon.png');
+require('http').createServer((q,r)=>{const u=q.url;if(u==='/fav.png'){r.setHeader('content-type','image/png');return r.end(png)}
+ if(u.startsWith('/file')){r.setHeader('content-disposition','attachment; filename="tarea.txt"');return r.end('hola')}
+ if(u==='/a.pdf'){r.setHeader('content-type','application/pdf');return r.end(fs.readFileSync(__dirname+'/a.pdf'))}
+ r.setHeader('content-type','text/html; charset=utf-8');r.end(`<!doctype html><link rel=icon href=/fav.png><title>Página ${u}</title><body style="margin:0;height:3000px"><a id=l href=/dos style="position:absolute;left:300px;top:100px;font-size:30px">enlace</a><img src=/fav.png style="position:absolute;left:300px;top:200px"><input id=i style="position:absolute;left:300px;top:320px;width:200px"><p id=t style="position:absolute;left:300px;top:400px">perro gato perro perro</p>`)}).listen(8125);
+let bad=0;const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n,x)};const wait=ms=>new Promise(r=>setTimeout(r,ms));const shot=n=>cp.execSync(`import -window root ${__dirname}/out/${n}.png`);
+let app,s;
+const start=async()=>{app=await _electron.launch({executablePath:path.join(__dirname,'../node_modules/electron/dist/electron'),args:['--no-sandbox','--user-data-dir='+D+'/ud',path.join(__dirname,'../app')]});s=await app.firstWindow();s.on('pageerror',e=>{bad++;console.log('ERR',e.stack)});s.setDefaultTimeout(4000);
+ await app.evaluate(({app,Menu},d)=>{app.setPath('downloads',d);globalThis.menus=[];const o=Menu.buildFromTemplate;Menu.buildFromTemplate=t=>{const m=o.call(Menu,t);m.popup=()=>{globalThis.menus.push(m)};return m}},D+'/dl');await wait(1000)};
+const G=(fn,a)=>app.evaluate(async({webContents},{src,a,id})=>eval(src)(webContents.fromId(id),a),{src:fn.toString(),a,id:a?.__id});
+const cur=async()=>s.evaluate(()=>current.view.getWebContentsId());
+const g=async(fn,a)=>{const id=await cur();return app.evaluate(async({webContents},{src,a,id})=>eval(src)(webContents.fromId(id),a),{src:fn.toString(),a,id})};
+const js=c=>g((w,c)=>w.executeJavaScript(c),c);
+const click=async(x,y,button='left',m=[])=>{for(const type of ['mouseMove','mouseDown','mouseUp'])await g((w,e)=>w.sendInputEvent(e),{type,x,y,button:type==='mouseMove'?undefined:button,clickCount:1,modifiers:m});await wait(250)};
+const key=async(keyCode,modifiers=[])=>{await g((w,e)=>w.sendInputEvent(e),{type:'keyDown',keyCode,modifiers});await wait(350)};
+const menu=()=>app.evaluate(()=>{const m=globalThis.menus.at(-1);return m?m.items.map(i=>i.label).filter(Boolean):[]});
+const pick=async l=>{await app.evaluate((_,l)=>{globalThis.menus.at(-1).items.find(i=>i.label.startsWith(l)).click()},l);await wait(700)};
+const url=()=>s.evaluate(()=>current.url);
+const open=async u=>{await s.fill('#address',O+u);await s.press('#address','Enter');await wait(900)};
+(async()=>{await start();
+await open('/uno');await open('/dos');
+cp.execSync('xdotool mousemove 900 600 click 8');await wait(700);ok('мышь: назад',(await url()).endsWith('/uno'),await url());
+await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].emit('app-command',{preventDefault(){}},'browser-forward'));await wait(700);ok('мышь: вперёд',(await url()).endsWith('/dos'));
+await s.evaluate(()=>command('toggle'));await js("document.querySelector('doska-capture').dispatchEvent(new MouseEvent('mouseup',{button:3,bubbles:true,cancelable:true}))");await wait(700);ok('мышь: назад в режиме рисования',(await url()).endsWith('/uno'));
+await click(330,120,'right');ok('меню ссылки при рисовании',(await menu())[0]?.startsWith('Открыть ссылку в новой'),(await menu()).join(', '));await s.evaluate(()=>command('toggle'));
+await click(330,120,'right');await pick('Открыть ссылку в новой');ok('новая вкладка в фоне',(await s.evaluate(()=>tabs.length))===2&&(await url()).endsWith('/uno'));
+await click(330,120,'right');await pick('Копировать адрес');ok('адрес ссылки в буфере',(await app.evaluate(({clipboard})=>clipboard.readText()))===O+'/dos');
+await click(330,230,'right');ok('меню картинки',(await menu()).includes('Копировать картинку'),(await menu()).join(', '));
+await click(350,332);await click(350,332,'right');ok('меню поля',(await menu()).includes('Вставить'));await pick('Вставить');ok('вставка в поле',(await js('i.value'))===O+'/dos');
+await js("i.blur();getSelection().selectAllChildren(t)");await click(320,417,'right');ok('меню текста',(await menu()).some(x=>x.startsWith('Найти в Google')),(await menu()).join(', '));await js('getSelection().removeAllRanges()');
+await click(900,600,'right');ok('меню страницы',(await menu()).slice(0,3).join()==='Назад,Вперёд,Обновить');
+await click(330,120,'left',['control']);ok('Ctrl+щелчок: фон',(await s.evaluate(()=>tabs.length))===3);await click(330,120,'middle');ok('колёсико: фон',(await s.evaluate(()=>tabs.length))===4,await s.evaluate(()=>tabs.length));
+await key('F',['control']);ok('Ctrl+F открыл поиск',await s.isVisible('#find'));await s.fill('#find input','perro');await wait(500);ok('найдено 3',(await s.innerText('#find span'))==='1 из 3',await s.innerText('#find span'));await s.press('#find input','Enter');await wait(400);ok('следующее',(await s.innerText('#find span'))==='2 из 3',await s.innerText('#find span'));shot('b1');await s.press('#find input','Escape');ok('поиск закрыт',await s.isHidden('#find'));
+await key('Tab',['control']);ok('Ctrl+Tab',(await s.evaluate(()=>tabs.indexOf(current)))===1);await key('1',['control']);ok('Ctrl+1',(await s.evaluate(()=>tabs.indexOf(current)))===0);
+await key('W',['control']);ok('Ctrl+W',(await s.evaluate(()=>tabs.length))===3);await key('T',['control','shift']);ok('Ctrl+Shift+T',(await s.evaluate(()=>tabs.length))===4&&(await url()).endsWith('/uno'));await wait(700);
+cp.execSync('xdotool mousemove 900 600 keydown ctrl click 4 keyup ctrl');await wait(400);const z=await s.innerText('#percent');ok('Ctrl+колесо',z!=='100%',z);await key('0',['control']);ok('Ctrl+0',(await s.innerText('#percent'))==='100%');
+await key('D',['control']);ok('Ctrl+D: закладка на панели',await s.locator('#marks .mark',{hasText:'uno'}).count()===1);
+await s.click('#address');await s.keyboard.type('dos');await wait(500);ok('подсказки',(await s.innerText('#suggest')).includes('/dos'));shot('b2');await s.keyboard.press('ArrowDown');await s.keyboard.press('Enter');await wait(800);ok('выбор подсказки',(await url()).endsWith('/dos'),await url());
+await js("location.href='/file'");await wait(900);ok('загрузка',fs.existsSync(D+'/dl/tarea.txt')&&(await s.innerText('#panel')).includes('tarea.txt'));shot('b3');await js("location.href='/file2'");await wait(700);ok('повтор не затирает',fs.readdirSync(D+'/dl').includes('tarea (1).txt'),fs.readdirSync(D+'/dl').join());
+await s.evaluate(()=>closePanel());await key('H',['control']);await wait(300);ok('история',(await s.locator('#panel .row').count())>=3);shot('b4');await s.evaluate(()=>closePanel());
+await js("location.href='/a.pdf'");await wait(1500);ok('PDF открывается',(await url()).startsWith('doska:'));await click(900,600,'right');ok('меню PDF',(await menu()).includes('Сохранить PDF как…'));
+const n=await s.evaluate(()=>tabs.length);await wait(1300);await app.close();
+await start();ok('прошлые вкладки',(await s.innerText('#previous')).includes(': '+n),await s.innerText('#previous'));shot('b5');await s.click('#previous');await wait(1800);ok('вкладки вернулись',(await s.evaluate(()=>tabs.length))===n);ok('PDF вернулся',(await s.evaluate(()=>tabs.some(t=>t.title==='a.pdf'))),await s.evaluate(()=>tabs.map(t=>t.title).join(' | ')));shot('b6');
+await s.locator('.tab').first().dragTo(s.locator('.tab').nth(2),{targetPosition:{x:120,y:10}});await wait(300);ok('перетаскивание вкладки',(await s.evaluate(()=>tabs.map(t=>t.id).join()))!=='2,3,4,5',await s.evaluate(()=>tabs.map(t=>t.id).join()));
+await s.locator('.tab').first().click({button:'right'});await wait(300);ok('меню вкладки',(await menu()).includes('Закрыть остальные'));await pick('Закрыть остальные');ok('закрыть остальные',(await s.evaluate(()=>tabs.length))===1);
+await app.close();console.log('FAILED',bad);process.exit(bad?1:0)})().catch(e=>{console.log(e.message);process.exit(2)});

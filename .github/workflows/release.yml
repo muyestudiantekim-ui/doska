@@ -1,0 +1,29 @@
+# Новый выпуск: поднять version в app/package.json, запушить тег vX.Y.Z с описанием изменений.
+# Доска у пользователя увидит выпуск сама и предложит обновиться.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tag matches the app version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./app/package.json').version")"
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - run: npm ci
+      - run: npm run build
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | sed '/^Co-Authored-By:/d;/^Claude-Session:/d' > notes.txt
+          gh release create "$GITHUB_REF_NAME" dist/Doska-Setup-*.exe --title "Доска ${GITHUB_REF_NAME#v}" --notes-file notes.txt
