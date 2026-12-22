@@ -20,4 +20,4 @@ npm run build   # установщик в dist/, нужен nsis
 | `app/chrome.js` | чтение закладок Google Chrome |
 | `app/update.js` | обновления |
 
-Новый выпуск: поднять `version` в `app/package.json` и запушить тег `vX.Y.Z` с описанием изменений. Остальное делает GitHub Actions.
+Новый выпуск: поднять `version` в `app/package.json`, описать изменения в `CHANGELOG.md` и запушить в `main`. Остальное делает GitHub Actions.

@@ -1,29 +1,40 @@
-# Новый выпуск: поднять version в app/package.json, запушить тег vX.Y.Z с описанием изменений.
-# Доска у пользователя увидит выпуск сама и предложит обновиться.
+# Новый выпуск: поднять version в app/package.json, описать изменения в начале CHANGELOG.md и запушить в main.
+# Если выпуска с такой версией ещё нет, он соберётся и появится в Releases. Доска у пользователя увидит его сама.
 name: release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 permissions:
   contents: write
+concurrency: release
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Tag matches the app version
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./app/package.json').version")"
-      - run: sudo apt-get update && sudo apt-get install -y nsis
-      - run: npm ci
-      - run: npm run build
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Is this version already released?
+        id: check
         run: |
-          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | sed '/^Co-Authored-By:/d;/^Claude-Session:/d' > notes.txt
-          gh release create "$GITHUB_REF_NAME" dist/Doska-Setup-*.exe --title "Доска ${GITHUB_REF_NAME#v}" --notes-file notes.txt
+          version=$(node -p "require('./app/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then echo "new=false"; else echo "new=true"; fi >> "$GITHUB_OUTPUT"
+      - name: Build
+        if: steps.check.outputs.new == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nsis
+          npm ci
+          npm run build
+      - name: Publish
+        if: steps.check.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          awk -v v="## $VERSION" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md | sed '/./,$!d' > notes.txt
+          test -s notes.txt || { echo "Нет описания версии $VERSION в CHANGELOG.md"; exit 1; }
+          gh release create "v$VERSION" "dist/Doska-Setup-$VERSION.exe" --target "$GITHUB_SHA" --title "Доска $VERSION" --notes-file notes.txt
